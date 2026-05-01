@@ -1,0 +1,106 @@
+services:
+  # --- Infrastructure ---
+  postgres:
+    image: postgres:16-alpine
+    container_name: glacis-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: glacis
+      POSTGRES_USER: glacis
+      POSTGRES_PASSWORD: glacis
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U glacis -d glacis"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: glacis-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: glacis-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:11434/api/tags || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+
+  # Pull the LLM model on first run
+  ollama-init:
+    image: curlimages/curl:latest
+    container_name: glacis-ollama-init
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "no"
+    entrypoint: >
+      sh -c "echo 'Pulling llama3.1:8b model...' &&
+             curl -s http://ollama:11434/api/pull -d '{\"name\": \"llama3.1:8b\"}' &&
+             echo 'Model ready!'"
+
+  # --- Application Services ---
+  ingestion-service:
+    build:
+      context: ./ingestion-service
+      dockerfile: Dockerfile
+    container_name: glacis-ingestion
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      APP_PORT: "8080"
+      DATABASE_URL: "postgres://glacis:glacis@postgres:5432/glacis?sslmode=disable"
+      REDIS_URL: "redis:6379"
+      REDIS_STREAM_NAME: "webhook_events"
+    restart: unless-stopped
+
+  processor-service:
+    build:
+      context: ./processor-service
+      dockerfile: Dockerfile
+    container_name: glacis-processor
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+    environment:
+      APP_PORT: "8081"
+      DATABASE_URL: "postgresql://glacis:glacis@postgres:5432/glacis"
+      REDIS_URL: "redis://redis:6379"
+      REDIS_STREAM_NAME: "webhook_events"
+      REDIS_CONSUMER_GROUP: "processor_group"
+      REDIS_CONSUMER_NAME: "processor_1"
+      REDIS_DLQ_STREAM: "webhook_events_dlq"
+      OLLAMA_URL: "http://ollama:11434"
+      LLM_MODEL: "llama3.1:8b"
+      LLM_MAX_RETRIES: "3"
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  ollama_data:
