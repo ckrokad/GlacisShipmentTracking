@@ -28,31 +28,31 @@ services:
       timeout: 5s
       retries: 5
 
-  ollama:
-    image: ollama/ollama:latest
-    container_name: glacis-ollama
-    ports:
-      - "11434:11434"
-    volumes:
-      - ollama_data:/root/.ollama
-    healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:11434/api/tags || exit 1"]
-      interval: 10s
-      timeout: 10s
-      retries: 5
+  # ollama:
+  #   image: ollama/ollama:latest
+  #   container_name: glacis-ollama
+  #   ports:
+  #     - "11434:11434"
+  #   volumes:
+  #     - ollama_data:/root/.ollama
+  #   healthcheck:
+  #     test: ["CMD-SHELL", "curl -f http://localhost:11434/api/tags || exit 1"]
+  #     interval: 10s
+  #     timeout: 10s
+  #     retries: 5
 
-  # Pull the LLM model on first run
-  ollama-init:
-    image: curlimages/curl:latest
-    container_name: glacis-ollama-init
-    depends_on:
-      ollama:
-        condition: service_healthy
-    restart: "no"
-    entrypoint: >
-      sh -c "echo 'Pulling llama3.1:8b model...' &&
-             curl -s http://ollama:11434/api/pull -d '{\"name\": \"llama3.1:8b\"}' &&
-             echo 'Model ready!'"
+  # # Pull the LLM model on first run
+  # ollama-init:
+  #   image: curlimages/curl:latest
+  #   container_name: glacis-ollama-init
+  #   depends_on:
+  #     ollama:
+  #       condition: service_healthy
+  #   restart: "no"
+  #   entrypoint: >
+  #     sh -c "echo 'Pulling llama3.1:8b model...' &&
+  #            curl -s http://ollama:11434/api/pull -d '{\"name\": \"llama3.1:8b\"}' &&
+  #            echo 'Model ready!'"
 
   # --- Application Services ---
   ingestion-service:
@@ -86,8 +86,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      ollama:
-        condition: service_healthy
+      # ollama:
+      #   condition: service_healthy
     environment:
       APP_PORT: "8081"
       DATABASE_URL: "postgresql://glacis:glacis@postgres:5432/glacis"
@@ -96,11 +96,12 @@ services:
       REDIS_CONSUMER_GROUP: "processor_group"
       REDIS_CONSUMER_NAME: "processor_1"
       REDIS_DLQ_STREAM: "webhook_events_dlq"
-      OLLAMA_URL: "http://ollama:11434"
-      LLM_MODEL: "llama3.1:8b"
+      OLLAMA_URL: "http://host.docker.internal:11434"
+      LLM_MODEL: "phi3"
       LLM_MAX_RETRIES: "3"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     restart: unless-stopped
 
 volumes:
   pgdata:
-  ollama_data:
