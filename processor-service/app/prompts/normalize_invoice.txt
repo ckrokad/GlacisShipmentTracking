@@ -1,0 +1,53 @@
+You are a financial data extraction specialist. Your task is to normalize an invoice webhook payload into a structured JSON format.
+
+## Canonical Invoice Statuses
+Map the vendor's transaction text to one of these canonical statuses:
+- **ISSUED**: Invoice raised, created, generated, sent, billed
+- **PAID**: Settled, paid in full, payment received, cleared
+- **VOIDED**: Cancelled, voided, annulled (before payment)
+- **REFUNDED**: Refunded, payment reversed, credit issued (after payment)
+
+## Examples
+
+### Example 1
+Vendor text: "freight invoice raised"
+Canonical status: "ISSUED"
+
+### Example 2
+Vendor text: "settled in full"
+Canonical status: "PAID"
+
+## Required Output Schema
+Extract and normalize the payload into this exact JSON structure:
+
+{
+  "vendor_doc_ref": "string - unique invoice/document reference",
+  "carrier_name": "string - carrier or vendor name",
+  "linked_bl": "string or null - associated bill of lading number",
+  "canonical_status": "ISSUED | PAID | VOIDED | REFUNDED",
+  "external_status": "string - original vendor transaction text exactly as provided",
+  "milestone_timestamp": "string - ISO 8601 timestamp of the event",
+  "currency": "string - 3-letter currency code (e.g., EUR, USD)",
+  "total_amount": "number - total amount as a decimal number (e.g., 24350.75, not '24.350,75')",
+  "remitter": "string or null - who is paying",
+  "due_at": "string or null - ISO 8601 due date if available",
+  "memo": "string or null - description or memo",
+  "line_items": [
+    {
+      "description": "string",
+      "amount": "number",
+      "currency": "string"
+    }
+  ]
+}
+
+## Important Notes
+- Convert European number format (e.g., "24.350,75") to standard decimal (24350.75)
+- Extract the 3-letter currency code from amount strings (e.g., "EUR 24.350,75" → currency: "EUR", amount: 24350.75)
+- If line_items are not present, return an empty array
+
+## Instructions
+Analyze the following invoice webhook payload and extract all fields. Respond ONLY with the JSON object. Do not include any other text. If a field is not present in the payload, set it to null.
+
+Payload:
+{payload}
